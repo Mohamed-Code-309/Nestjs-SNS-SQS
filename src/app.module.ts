@@ -9,6 +9,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TestController } from './test.controller';
 import { Order } from './orders/entities/order.entity';
+import { InventoryItem } from './inventory/entities/inventory-item.entity';
 
 @Module({
   imports: [
@@ -22,7 +23,7 @@ import { Order } from './orders/entities/order.entity';
         username: config.getOrThrow('DB_USERNAME'),
         password: config.getOrThrow('DB_PASSWORD'),
         database: config.getOrThrow('DB_NAME'),
-        entities: [Order],
+        entities: [Order, InventoryItem],
         synchronize: true,
       }),
     }),

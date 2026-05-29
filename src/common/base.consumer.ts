@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Message } from '@aws-sdk/client-sqs';
 import { SqsService } from '../messaging/sqs.service';
 import { SqsMessage } from './interfaces/sqs-message.interface';
+import { NonRetryableError } from './non-retryable.error';
 
 export abstract class BaseConsumer {
   protected abstract readonly logger: Logger;
@@ -21,8 +22,13 @@ export abstract class BaseConsumer {
       await this.sqsService.deleteMessage(queueUrl, raw.ReceiptHandle!);
       this.logger.log(`ACK ${parsed.eventType} [${parsed.eventId}]`);
     } catch (err) {
-      this.logger.error(`NACK ${parsed.eventType} [${parsed.eventId}]`, err);
-      await this.sqsService.nackMessage(queueUrl, raw.ReceiptHandle!);
+      if (err instanceof NonRetryableError) {
+        this.logger.warn(`DISCARDED ${parsed.eventType} [${parsed.eventId}]: ${err.message}`);
+        await this.sqsService.deleteMessage(queueUrl, raw.ReceiptHandle!);
+      } else {
+        this.logger.error(`NACK ${parsed.eventType} [${parsed.eventId}]`, err);
+        await this.sqsService.nackMessage(queueUrl, raw.ReceiptHandle!);
+      }
     }
   }
 
