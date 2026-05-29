@@ -6,6 +6,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { TestController } from './test.controller';
 
 @Module({
   imports: [
@@ -15,7 +16,7 @@ import { AppService } from './app.service';
     NotificationsModule,
     InventoryModule
   ],
-  controllers: [AppController],
+  controllers: [AppController, TestController],
   providers: [AppService]
 })
 export class AppModule { }
