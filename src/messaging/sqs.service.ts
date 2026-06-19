@@ -9,11 +9,18 @@ import {
 } from '@aws-sdk/client-sqs';
 import { BaseConsumer } from '../common/base.consumer';
 
+type QueueName = 'orders' | 'notifications' | 'inventory';
+
+// Caps exponential backoff so a hot-looping failure can't push visibility out for hours
+const MAX_BACKOFF_SECONDS = 900;
+const BASE_BACKOFF_SECONDS = 2;
+
 @Injectable()
 export class SqsService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(SqsService.name);
   private readonly client: SQSClient;
-  private readonly queueUrls: Record<string, string>;
+  private readonly queueUrls: Record<QueueName, string>;
+  private readonly dlqUrls: Record<QueueName, string>;
   private readonly consumers: { queueUrl: string; consumer: BaseConsumer }[] = [];
   private running = false;
 
@@ -31,10 +38,24 @@ export class SqsService implements OnApplicationBootstrap, OnApplicationShutdown
       notifications: this.config.getOrThrow<string>('SQS_NOTIFICATIONS_URL'),
       inventory: this.config.getOrThrow<string>('SQS_INVENTORY_QUEUE_URL'),
     };
+
+    this.dlqUrls = {
+      orders: this.config.getOrThrow<string>('SQS_ORDERS_DLQ_URL'),
+      notifications: this.config.getOrThrow<string>('SQS_NOTIFICATIONS_DLQ_URL'),
+      inventory: this.config.getOrThrow<string>('SQS_INVENTORY_DLQ_URL'),
+    };
   }
 
-  getQueueUrl(name: 'orders' | 'notifications' | 'inventory'): string {
+  getQueueUrl(name: QueueName): string {
     return this.queueUrls[name];
+  }
+
+  getDlqUrl(name: QueueName): string {
+    return this.dlqUrls[name];
+  }
+
+  getAllDlqUrls(): string[] {
+    return Object.values(this.dlqUrls);
   }
 
   registerConsumer(queueUrl: string, consumer: BaseConsumer): void {
@@ -60,15 +81,21 @@ export class SqsService implements OnApplicationBootstrap, OnApplicationShutdown
     );
   }
 
-  async nackMessage(queueUrl: string, receiptHandle: string): Promise<void> {
-    // Setting visibility to 0 makes the message immediately visible again for retry
+  async nackMessage(queueUrl: string, receiptHandle: string, receiveCount: number): Promise<void> {
+    const delaySeconds = this.computeBackoffSeconds(receiveCount);
     await this.client.send(
       new ChangeMessageVisibilityCommand({
         QueueUrl: queueUrl,
         ReceiptHandle: receiptHandle,
-        VisibilityTimeout: 0,
+        VisibilityTimeout: delaySeconds,
       }),
     );
+  }
+
+  // Exponential backoff keyed on SQS's own : 2s, 4s, 8s, ... capped at MAX_BACKOFF_SECONDS
+  private computeBackoffSeconds(receiveCount: number): number {
+    const delay = BASE_BACKOFF_SECONDS * 2 ** Math.max(receiveCount - 1, 0);
+    return Math.min(delay, MAX_BACKOFF_SECONDS);
   }
 
   onApplicationBootstrap(): void {

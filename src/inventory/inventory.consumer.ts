@@ -4,6 +4,7 @@ import { SqsService } from '../messaging/sqs.service';
 import { SqsMessage } from '../common/interfaces/sqs-message.interface';
 import { InventoryService } from './inventory.service';
 import { EventType } from '../messaging/event-types.enum';
+import { FORCE_FAIL_ITEM } from '../common/force-fail.constant';
 import { Order } from '../orders/entities/order.entity';
 
 @Injectable()
@@ -21,6 +22,10 @@ export class InventoryConsumer extends BaseConsumer {
     if (message.eventType !== EventType.ORDER_CREATED) return;
 
     const order = message.payload as unknown as Order;
+    if (order.item === FORCE_FAIL_ITEM) {
+      throw new Error('Forced test failure for DLQ testing (inventory)');
+    }
+
     await this.inventoryService.decrementStock(order);
   }
 }

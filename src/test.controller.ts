@@ -2,6 +2,7 @@ import { Controller, Post, Delete, Get, Param } from '@nestjs/common';
 import { SnsService } from './messaging/sns.service';
 import { SqsService } from './messaging/sqs.service';
 import { EventType } from './messaging/event-types.enum';
+import { FORCE_FAIL_ITEM } from './common/force-fail.constant';
 import {
   ReceiveMessageCommand,
   DeleteMessageCommand,
@@ -29,6 +30,26 @@ export class TestController {
     return {
       published: true,
       snsMessageId: messageId
+    };
+  }
+
+  // Fans out to orders/notifications/inventory consumers (all subscribed to ORDER_CREATED).
+  // Each consumer sees the FORCE_FAIL_ITEM sentinel and throws a retryable error,
+  // triggering the real nack/backoff/redrive path so it lands in the matching DLQ.
+  @Post('force-fail')
+  async forceFail() {
+    const messageId = await this.snsService.publish(EventType.ORDER_CREATED, {
+      id: `force-fail-${Date.now()}`,
+      item: FORCE_FAIL_ITEM,
+      quantity: 1,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    });
+
+    return {
+      published: true,
+      snsMessageId: messageId,
+      note: 'This message will fail in orders, notifications, and inventory consumers and dead-letter after maxReceiveCount is exceeded on each queue.',
     };
   }
 

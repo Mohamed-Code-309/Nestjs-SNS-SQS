@@ -27,7 +27,8 @@ export class InventoryService {
     const item = await this.inventoryRepo.findOneBy({ item: order.item });
 
     if (!item) {
-      throw new NonRetryableError(`Inventory item not found: ${order.item}`);
+      // throw new NonRetryableError(`Inventory item not found: ${order.item}`);
+      throw new Error("checking DLQ");
     }
 
     if (item.stock < order.quantity) {

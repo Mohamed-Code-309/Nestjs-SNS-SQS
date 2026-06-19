@@ -26,8 +26,12 @@ export abstract class BaseConsumer {
         this.logger.warn(`DISCARDED ${parsed.eventType} [${parsed.eventId}]: ${err.message}`);
         await this.sqsService.deleteMessage(queueUrl, raw.ReceiptHandle!);
       } else {
-        this.logger.error(`NACK ${parsed.eventType} [${parsed.eventId}]`, err);
-        await this.sqsService.nackMessage(queueUrl, raw.ReceiptHandle!);
+        const receiveCount = Number(raw.Attributes?.ApproximateReceiveCount ?? '1');
+        this.logger.error(
+          `NACK ${parsed.eventType} [${parsed.eventId}] attempt ${receiveCount}`,
+          err,
+        );
+        await this.sqsService.nackMessage(queueUrl, raw.ReceiptHandle!, receiveCount);
       }
     }
   }
