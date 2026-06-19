@@ -1,7 +1,7 @@
 import { Controller, Post, Get, Body, HttpCode } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { SnsService } from '../messaging/sns.service';
-import { CreateOrderDto } from './dto/create-order.dto';
+import { CreateOrderDto } from './dtos/create-order.dto';
 import { EventType } from '../messaging/event-types.enum';
 
 @Controller('orders')

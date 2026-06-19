@@ -6,6 +6,7 @@ import { SqsService } from '../messaging/sqs.service';
 import { SqsMessage } from '../common/interfaces/sqs-message.interface';
 import { EventType } from '../messaging/event-types.enum';
 import { Order } from './entities/order.entity';
+import { OrderStatus } from './enums/order-status.enum';
 
 @Injectable()
 export class OrdersConsumer extends BaseConsumer {
@@ -23,7 +24,7 @@ export class OrdersConsumer extends BaseConsumer {
     if (message.eventType !== EventType.ORDER_CREATED) return;
 
     const order = message.payload as unknown as Order;
-    await this.ordersRepo.update(order.id, { status: 'confirmed' });
+    await this.ordersRepo.update(order.id, { status: OrderStatus.CONFIRMED });
     this.logger.log(`Order ${order.id} confirmed`);
   }
 }
