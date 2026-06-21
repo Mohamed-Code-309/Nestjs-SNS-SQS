@@ -14,7 +14,6 @@ Use Amazon Simple Notification Service (SNS) and Amazon Simple Queue Service (SQ
 - [Test Endpoints](#test-endpoints)
 
 ## Project Structure
-[⬆ Back to top](#table-of-contents)
 
 ```
 nestjs-sns-sqs/                          ← project root
@@ -64,8 +63,9 @@ nestjs-sns-sqs/                          ← project root
             └── failed-event.entity.ts     ← stores sourceQueue, eventId, eventType, body, receive count
 ```
 
-## How It Works
 [⬆ Back to top](#table-of-contents)
+
+## How It Works
 
 1. **Publish** – A client calls `POST /orders`. `OrdersController` saves the order, then `SnsService` publishes an `ORDER_CREATED` event to the SNS topic and immediately returns `202 Accepted` (no waiting on consumers).
 2. **Fan-out** – SNS fans the event out to every subscribed SQS queue (`orders-queue`, `notifications-queue`, `inventory-queue`), so each service gets its own copy.
@@ -73,8 +73,9 @@ nestjs-sns-sqs/                          ← project root
 4. **Ack / Retry** – If `handle()` succeeds, the message is deleted (ack). If it throws, `BaseConsumer` either deletes it right away (for `NonRetryableError`) or nacks it so SQS redelivers it later, up to the queue's max-retry setting.
 5. **Dead Letter** – Once a message exceeds the max retries, SQS moves it to that queue's DLQ. `DlqConsumer` polls all DLQs and hands each message to `DeadLetterService`, which persists it as a `FailedEvent` for later inspection/replay.
 
-## AWS Setup
 [⬆ Back to top](#table-of-contents)
+
+## AWS Setup
 
 This is the infrastructure side — what needs to exist on AWS before the app can run.
 
@@ -98,13 +99,13 @@ All three queues are subscribed to the same topic, so without a filter every que
 
 This filter only works if the publisher actually sends that attribute. `SnsService.publish()` does this already — every `PublishCommand` includes a `MessageAttribute` named `eventType` with the event's string value (e.g. `ORDER_CREATED`). The attribute name on the subscription filter and the attribute key in code must match exactly — that's the bridge between AWS config and app code.
 
-## DLQ: Dead Letter Queue
 [⬆ Back to top](#table-of-contents)
+
+## DLQ: Dead Letter Queue
 
 A Dead Letter Queue is just a regular SQS queue used as a safety net: when a message keeps failing and exceeds the max retry count on its source queue, SQS automatically moves it there instead of retrying forever or losing it. It keeps permanently failing messages out of the way so they don't block the queue, while still keeping a record of them to fix later.
 
 ### Setting Up the DLQ on AWS
-[⬆ Back to top](#table-of-contents)
 
 Creating a DLQ is the same as creating a standard queue:
 
@@ -112,26 +113,30 @@ Creating a DLQ is the same as creating a standard queue:
 2. **Link it via a redrive policy** — on each source queue: `Edit → Dead-letter queue → Enable`, pick the DLQ from the dropdown, and set **Maximum receives** (e.g. 3–5) — how many delivery attempts before a message is moved to the DLQ.
 3. **(Optional) Restrict redrive sources** — on the DLQ itself: `Edit → Dead-letter queue redrive allow policy` — limit which source queues are allowed to send it messages, or allow any.
 
-### Verifying the Pipeline
 [⬆ Back to top](#table-of-contents)
+
+### Verifying the Pipeline
 
 The `failed_events` table is the simplest pass/fail signal for the whole pipeline. If a row appears there after a failed delivery, retry → DLQ → capture is working end to end.
 
-### Where does the message end up?
 [⬆ Back to top](#table-of-contents)
+
+### Where does the message end up?
 
 Once a row shows up in `failed_events`, the message is **already gone** from the DLQ — `DlqConsumer` deletes it right after saving it to Postgres (see the `poll()` method in [dlq.consumer.ts](src/dead-letter/dlq.consumer.ts)). This is intentional: Postgres is the single source of truth for dead-lettered events, and the DLQs themselves stay empty instead of accumulating messages indefinitely.
 
-### Why bother with a DLQ?
 [⬆ Back to top](#table-of-contents)
+
+### Why bother with a DLQ?
 
 - **Root-cause without data loss** – failed events are never silently dropped.
 - **Manual or automated replay** – reprocess a `FailedEvent` once the underlying bug/dependency is fixed.
 - **Operational visibility** – surfaces which event types or queues fail most often.
 - **Alerting hook** – a new row can trigger a Slack/email alert instead of failures being discovered days later by accident.
 
-## Test Endpoints
 [⬆ Back to top](#table-of-contents)
+
+## Test Endpoints
 
 `TestController` (prefix `/test`) exposes a few endpoints for poking the pipeline by hand, without going through the `/orders` flow.
 
@@ -141,3 +146,5 @@ Once a row shows up in `failed_events`, the message is **already gone** from the
 | `/test/force-fail` | `POST` | Publishes an `ORDER_CREATED` event containing the `FORCE_FAIL_ITEM` sentinel. Every consumer (orders, notifications, inventory) recognizes it and throws, driving the message through real retries/backoff until it lands in each queue's DLQ — used to verify the whole failure path end to end. |
 | `/test/messages/:queue` | `GET` | Peeks at a queue (`orders`, `notifications`, or `inventory`) without deleting anything — returns whatever messages are currently visible on it. |
 | `/test/fan-out` | `DELETE` | Drains and deletes all messages from the 3 source queues — a cleanup helper for resetting state between test runs. |
+
+[⬆ Back to top](#table-of-contents)
