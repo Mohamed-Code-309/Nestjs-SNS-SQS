@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BaseConsumer } from '../common/base.consumer';
 import { SqsService } from '../messaging/sqs.service';
+import { IdempotencyService } from '../messaging/idempotency.service';
 import { SqsMessage } from '../common/interfaces/sqs-message.interface';
 import { InventoryService } from './inventory.service';
 import { EventType } from '../messaging/event-types.enum';
@@ -13,6 +14,7 @@ export class InventoryConsumer extends BaseConsumer {
 
   constructor(
     protected readonly sqsService: SqsService,
+    protected readonly idempotencyService: IdempotencyService,
     private readonly inventoryService: InventoryService,
   ) {
     super();

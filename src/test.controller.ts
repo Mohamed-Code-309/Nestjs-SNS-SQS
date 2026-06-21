@@ -53,6 +53,28 @@ export class TestController {
     };
   }
 
+  // Publishes the same eventId twice. With idempotency working, every consumer should
+  // ACK the first delivery and log DUPLICATE for the second — no doubled side effects
+  // (e.g. inventory stock should only decrement once).
+  @Post('publish-duplicate')
+  async publishDuplicate() {
+    const eventId = crypto.randomUUID();
+    const payload = {
+      orderId: `test-dup-${Date.now()}`,
+      item: 'laptop',
+      quantity: 1,
+    };
+
+    const first = await this.snsService.publish(EventType.ORDER_CREATED, payload, eventId);
+    const second = await this.snsService.publish(EventType.ORDER_CREATED, payload, eventId);
+
+    return {
+      eventId,
+      snsMessageIds: [first, second],
+      note: 'Same eventId published twice — check logs for DUPLICATE on the second delivery in each consumer.',
+    };
+  }
+
   @Get('messages/:queue')
   async getMessages(
     @Param('queue') queue: 'orders' | 'notifications' | 'inventory',

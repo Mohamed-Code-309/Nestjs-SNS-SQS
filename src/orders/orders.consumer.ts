@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { BaseConsumer } from '../common/base.consumer';
 import { SqsService } from '../messaging/sqs.service';
+import { IdempotencyService } from '../messaging/idempotency.service';
 import { SqsMessage } from '../common/interfaces/sqs-message.interface';
 import { EventType } from '../messaging/event-types.enum';
 import { FORCE_FAIL_ITEM } from '../common/force-fail.constant';
@@ -15,6 +16,7 @@ export class OrdersConsumer extends BaseConsumer {
 
   constructor(
     protected readonly sqsService: SqsService,
+    protected readonly idempotencyService: IdempotencyService,
     @InjectRepository(Order)
     private readonly ordersRepo: Repository<Order>,
   ) {

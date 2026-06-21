@@ -21,9 +21,9 @@ export class SnsService {
     this.topicArn = this.config.getOrThrow<string>('SNS_TOPIC_ARN');
   }
 
-  async publish<T>(eventType: EventType, payload: T): Promise<string> {
+  async publish<T>(eventType: EventType, payload: T, eventId?: string): Promise<string> {
     const envelope: SqsMessage<T> = {
-      eventId: crypto.randomUUID(),
+      eventId: eventId ?? crypto.randomUUID(),
       eventType,
       timestamp: new Date().toISOString(),
       payload
