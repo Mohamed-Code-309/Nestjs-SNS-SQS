@@ -38,8 +38,15 @@ nestjs-sns-sqs/                          ← project root
     │   ├── notifications.consumer.ts      ← polls queue, routes by eventType
     │   └── notifications.service.ts       ← sends email/SMS, no knowledge of orders
     │
-    └── inventory/                         ← decoupled, listens on inventory-queue
-        ├── inventory.module.ts
-        ├── inventory.consumer.ts          ← polls queue, routes by eventType
-        └── inventory.service.ts           ← decrements stock, throws on insufficient
+    ├── inventory/                         ← decoupled, listens on inventory-queue
+    │   ├── inventory.module.ts
+    │   ├── inventory.consumer.ts          ← polls queue, routes by eventType
+    │   └── inventory.service.ts           ← decrements stock, throws on insufficient
+    │
+    └── dead-letter/                       ← captures messages that exhaust retries (DLQ)
+        ├── dead-letter.module.ts
+        ├── dead-letter.service.ts         ← persists failed events for inspection/replay
+        ├── dlq.consumer.ts                ← polls the DLQ, hands messages to DeadLetterService
+        └── entities/
+            └── failed-event.entity.ts     ← stores sourceQueue, eventId, eventType, body, receive count
 ```
