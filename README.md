@@ -11,6 +11,7 @@ Use Amazon Simple Notification Service (SNS) and Amazon Simple Queue Service (SQ
   - [Verifying the Pipeline](#verifying-the-pipeline)
   - [Where does the message end up?](#where-does-the-message-end-up)
   - [Why bother with a DLQ?](#why-bother-with-a-dlq)
+- [Idempotency](#idempotency)
 - [Test Endpoints](#test-endpoints)
 
 ## Project Structure
@@ -133,6 +134,20 @@ Once a row shows up in `failed_events`, the message is **already gone** from the
 - **Manual or automated replay** – reprocess a `FailedEvent` once the underlying bug/dependency is fixed.
 - **Operational visibility** – surfaces which event types or queues fail most often.
 - **Alerting hook** – a new row can trigger a Slack/email alert instead of failures being discovered days later by accident.
+
+[⬆ Back to top](#table-of-contents)
+
+## Idempotency
+
+SNS/SQS only guarantee **at-least-once delivery** — the same message can be delivered more than once (a consumer crashes after processing but before deleting the message, SNS retries a transient publish, etc.). Without protection, that's a real bug: `InventoryConsumer` would decrement stock twice for one order, and `NotificationsConsumer` would email a customer twice. Idempotency makes processing the same message N times equivalent to processing it once.
+
+**How it works:**
+
+1. **Claim** – Before running `handle()`, `BaseConsumer` calls `IdempotencyService.markIfNew(eventId)`, which runs `SET idem:<eventId> 1 EX 86400 NX` in Redis. This is atomic, so only the first caller for a given `eventId` gets the claim.
+2. **New vs duplicate** – If the claim succeeds, processing continues as normal. If it doesn't (the `eventId` was already claimed), `handle()` is skipped entirely and the message is just deleted — it's already been processed.
+3. **On success** – the message is deleted and the Redis claim stays for 24h, blocking any redelivery of that `eventId`.
+4. **On retryable failure** – the claim is released (`DEL`) before the nack, so the next redelivery attempt isn't mistaken for a duplicate and skipped.
+5. **On non-retryable failure** – the message is discarded and never redelivered, so there's nothing to release; the claim just expires naturally after the TTL.
 
 [⬆ Back to top](#table-of-contents)
 
